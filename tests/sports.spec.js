@@ -325,3 +325,35 @@ test('soccer match lineup stats and independent career data reach the agent on o
   await expect(reply).toContainText('2026');
   await expect(reply).not.toContainText('Select the agent button again');
 });
+
+
+test('Sports Agent groups every visible match by status and Jamal offers copyable questions', async ({page})=>{
+  mockSportsProviders(page);
+  await enterNetwork(page);
+  await expect(page.locator('#scores-list')).toContainText('Arsenal');
+  await page.evaluate(()=>{
+    const list=document.getElementById('scores-list');
+    const card=(league,status,name,score,live=false)=>'<article class="game'+(live?' is-live':'')+'"><div class="gamehead"><span>'+league+'</span><span>'+status+'</span></div><div class="teams"><div class="team"><span>'+name+' <small class="record">(7-5)</small></span><span class="score">'+score+'</span></div><div class="team"><span>Fixture Away</span><span class="score">0</span></div></div><details class="game-details"><summary>Stats</summary></details></article>';
+    list.innerHTML=card('NFL','Final','Fixture Final','17')+card('College Football','LIVE · 3rd Quarter','Fixture Live','24',true)+card('NFL','Sun, December 6th at 1:00 PM EST','Fixture Upcoming','0');
+  });
+  await page.locator('#sportsAgent>summary').click();
+  await page.locator('[data-sports-command="summarize scoreboard"]').click();
+  const reply=page.locator('#sportsAgentReply');
+  await expect(reply.locator('.agent-score-title')).toHaveText('Displayed scoreboard · 3 games');
+  await expect(reply.locator('.agent-score-group[data-status="live"]')).toHaveJSProperty('open',true);
+  await expect(reply.locator('.agent-score-group[data-status="final"]')).toHaveJSProperty('open',false);
+  await reply.locator('.agent-score-group[data-status="final"]>summary').click();
+  await expect(reply.locator('.agent-score-group[data-status="final"] .agent-score-identity strong').first()).toHaveText('Fixture Final');
+  await expect(reply.locator('.agent-score-group[data-status="final"] .agent-score-identity small')).toHaveText('(7-5)');
+  await reply.locator('.agent-score-group[data-status="upcoming"]>summary').click();
+  await expect(reply.locator('.agent-score-group[data-status="upcoming"] .agent-score-value')).toHaveText(['—','—']);
+  await reply.locator('.agent-score-group[data-status="live"] button').click();
+  await expect(page.locator('#scores-list .is-live .game-details')).toHaveJSProperty('open',true);
+  await page.locator('#sportsJamalQuestions').click();
+  const guide=page.locator('#sportsJamalGuide');
+  await expect(guide).toHaveJSProperty('open',true);
+  await expect(page.locator('#rolJamalDock iframe')).not.toHaveAttribute('src',/.+/);
+  await guide.getByText('Sports business & finance',{exact:true}).click();
+  await guide.getByRole('button',{name:'Explain sports contracts, endorsements and sponsorships.'}).click();
+  await expect(guide.locator('textarea')).toHaveValue('Explain sports contracts, endorsements and sponsorships.');
+});
