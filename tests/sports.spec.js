@@ -91,7 +91,7 @@ function mockSportsProviders(page) {
       contentType: 'application/json',
       body: JSON.stringify({
         header: { competitions: [{ venue: { fullName: 'TD Garden' }, competitors: [
-          { team: { displayName: 'Boston Celtics' }, records: [{ summary: '8-2' }] },
+          { team: { id: '2', displayName: 'Boston Celtics' }, records: [{ summary: '8-2' }] },
           { team: { displayName: 'Philadelphia 76ers' }, records: [{ summary: '6-4' }] }
         ] }] },
         gameInfo: { venue: { fullName: 'TD Garden' }, attendance: 19156, gameNote: 'Regular season matchup' },
@@ -199,6 +199,17 @@ test('all sport categories offer scoreboard selection and NBA opens real-feed st
   await expect(leaders.locator('.player-bio').first()).toHaveAttribute('data-player-id','4065648');
   await expect(leaders.getByText('About player · career & business').first()).toBeVisible();
   await expect(details).not.toContainText('Stat returned');
+  await page.route('**/apis/site/v2/sports/basketball/nba/teams/2/roster**', route=>route.fulfill({status:200,headers:{'access-control-allow-origin':'*'},contentType:'application/json',body:JSON.stringify({season:{year:2026},athletes:[{items:[{id:'101',displayName:'Fixture Guard',position:{abbreviation:'G'},jersey:'5',headshot:{href:'https://a.espncdn.com/fixture.png'}},{id:'102',displayName:'Fixture Center',position:{abbreviation:'C'}}]}]})}));
+  await page.route('https://a.espncdn.com/fixture.png',route=>route.fulfill({status:404,body:''}));
+  const roster=details.locator('details.sports-roster[data-team-id="2"]');
+  await expect(roster).toHaveJSProperty('open',false);
+  await roster.locator('summary').click();
+  await expect(roster.locator('.player-stat-name')).toHaveText(['Fixture Guard','Fixture Center']);
+  await expect(roster.locator('.player-identity img')).toHaveAttribute('src','https://a.espncdn.com/fixture.png');
+  await roster.getByRole('searchbox',{name:'Find roster player'}).fill('Center');
+  await expect(roster.locator('.player-stat-name')).toHaveText(['Fixture Center']);
+  await expect(roster.locator('.sports-roster-count')).toHaveText('1 of 1 players');
+
 });
 
 test('Cricket route is attempted and unsupported Handball shows a clear status instead of fake fixtures', async ({ page }) => {
