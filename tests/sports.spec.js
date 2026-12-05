@@ -99,7 +99,7 @@ function mockSportsProviders(page) {
           { team: { displayName: 'Boston Celtics' }, statistics: [{ label: 'Points', displayValue: '61' }, { label: 'Rebounds', displayValue: '24' }] },
           { team: { displayName: 'Philadelphia 76ers' }, statistics: [{ label: 'Points', displayValue: '58' }, { label: 'Rebounds', displayValue: '21' }] }
         ] },
-        leaders: [{ displayName: 'Points', leaders: [{ athlete: { displayName: 'Jayson Tatum' }, displayValue: '18' }] }]
+        leaders: [{ team: { displayName: 'Boston Celtics' }, leaders: [{ name: 'points', displayName: 'Points', leaders: [{ athlete: { id: '4065648', displayName: 'Jayson Tatum' }, displayValue: '18' }] }, { name: 'rebounds', leaders: [{ athlete: { id: '999', displayName: 'Example Player' }, displayValue: '0' }] }] }]
       })
     });
   });
@@ -191,6 +191,14 @@ test('all sport categories offer scoreboard selection and NBA opens real-feed st
   await expect(details).toHaveJSProperty('open', true);
   await expect(details).toContainText('Points');
   await expect(details).toContainText('Rebounds');
+  const leaders=details.locator('.player-stat-group').filter({hasText:'Boston Celtics · Player leaders'});
+  await expect(leaders).toHaveCount(1);
+  await leaders.locator('summary').first().click();
+  await expect(leaders.locator('.player-stat-name')).toContainText(['Jayson Tatum','Example Player']);
+  await expect(leaders.locator('.player-stat-chip strong')).toContainText(['18','0']);
+  await expect(leaders.locator('.player-bio').first()).toHaveAttribute('data-player-id','4065648');
+  await expect(leaders.getByText('About player · career & business').first()).toBeVisible();
+  await expect(details).not.toContainText('Stat returned');
 });
 
 test('Cricket route is attempted and unsupported Handball shows a clear status instead of fake fixtures', async ({ page }) => {
@@ -241,7 +249,7 @@ test('preview entry is remembered on reload and Jamal stays closed until request
 });
 
 
-test('mobile header keeps shared tools and launchers in a collapsed in-flow menu', async ({ page }) => {
+test('mobile header keeps shared tools collapsed while Atlas Jamal and Radio remain floating', async ({ page }) => {
   mockSportsProviders(page);
   await page.setViewportSize({ width: 360, height: 800 });
   // Simulate saved zoom from a different workspace and late shared toolbar injection.
@@ -256,16 +264,22 @@ test('mobile header keeps shared tools and launchers in a collapsed in-flow menu
   await enterNetwork(page);
   const dock=page.locator('#rolSportsMobileTools');
   await expect(dock).toHaveJSProperty('open', false);
-  for(const id of ['rol-workspace-toggle','rol-ai-fab','rolCentralJamal','rolRadioRoot','rol-global-tools']) {
+  for(const id of ['rol-workspace-toggle','rol-global-tools']) {
     await expect(dock.locator('#'+id)).toHaveCount(1);
     await expect(dock.locator('#'+id)).toBeHidden();
   }
+  const floating=page.locator('#rolSportsFloatingBar');
+  await expect(floating).toBeVisible();
+  for(const id of ['rol-ai-fab','rolCentralJamal','rolRadioLauncher']) await expect(floating.locator('#'+id)).toBeVisible();
+  const bounds=await floating.locator('#rol-ai-fab,#rolCentralJamal,#rolRadioLauncher').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right}}));
+  expect(bounds[0].right).toBeLessThanOrEqual(bounds[1].left+1);
+  expect(bounds[1].right).toBeLessThanOrEqual(bounds[2].left+1);
   await expect(page.locator('.hero h1')).toBeVisible();
   expect(await page.evaluate(()=>parseFloat(getComputedStyle(document.documentElement).zoom))).toBe(1);
   const size=await page.evaluate(()=>({width:document.documentElement.clientWidth,body:document.body.scrollWidth}));
   expect(size.body).toBeLessThanOrEqual(size.width+2);
   await dock.locator('summary').click();
-  await expect(dock.locator('#rolRadioLauncher')).toBeVisible();
+  await expect(floating.locator('#rolRadioLauncher')).toBeVisible();
   await dock.locator('#rol-workspace-toggle').click();
   await expect(page.locator('#rol-workspace-panel')).toHaveClass(/open/);
   await page.locator('#rolSportsHubClose').click();
