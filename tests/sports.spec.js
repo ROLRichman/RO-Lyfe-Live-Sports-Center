@@ -1,5 +1,15 @@
 const { test, expect } = require('@playwright/test');
 
+// Exercise the same remembered-preview entry flow as a new visitor.
+async function enterNetwork(page) {
+  await page.goto('/');
+  const gate = page.locator('#rolAccessGate');
+  await expect(gate).toBeVisible();
+  await gate.getByRole('button', { name: 'ENTER THE NETWORK' }).click();
+  await expect(gate).toHaveCount(0);
+}
+
+
 function mockSportsProviders(page) {
   let soccerPrimaryCalls = 0;
   let footballPrimaryCalls = 0;
@@ -105,7 +115,7 @@ test('soccer and football cards actually load their selected mixed score feeds',
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
 
-  await page.goto('/');
+  await enterNetwork(page);
   await expect(page.locator('#message')).toContainText('ESPN public scoreboard');
   await expect(page.locator('#scores-list')).toContainText('Arsenal');
   await expect(page.locator('#scores-list')).toContainText('Fulham');
@@ -157,14 +167,14 @@ test('classroom embed hides the extra navigation without narrowing the sports pa
 
 test('Sports News YouTube resource opens a sports-specific destination', async ({ page }) => {
   mockSportsProviders(page);
-  await page.goto('/');
+  await enterNetwork(page);
   const youtube = page.getByRole('link', { name: /YouTube · Sports Highlights/ });
   await expect(youtube).toHaveAttribute('href', /youtube\.com\/results\?search_query=official\+sports\+highlights/);
 });
 
 test('all sport categories offer scoreboard selection and NBA opens real-feed stats/history panel', async ({ page }) => {
   mockSportsProviders(page);
-  await page.goto('/');
+  await enterNetwork(page);
   const options = await page.locator('#sportFeedSelect option').evaluateAll(nodes => nodes.map(node => node.value));
   expect(options).toEqual(['soccer','basketball','football','baseball','hockey','tennis','golf','cricket','f1','mma','rugby','volleyball','handball','afl','more']);
   await page.locator('#sportFeedSelect').selectOption('basketball');
@@ -185,7 +195,7 @@ test('all sport categories offer scoreboard selection and NBA opens real-feed st
 
 test('Cricket route is attempted and unsupported Handball shows a clear status instead of fake fixtures', async ({ page }) => {
   mockSportsProviders(page);
-  await page.goto('/');
+  await enterNetwork(page);
   const cricketRequest = page.waitForRequest(request => request.url().includes('/cricket/8048/scoreboard'));
   await page.locator('#sportFeedSelect').selectOption('cricket');
   await cricketRequest;
@@ -210,4 +220,22 @@ test('RTIC Indicator Lab expander is visibly highlighted and its advanced panels
   await expect(page.locator('#rticStochReadout')).toContainText('Waiting for returned historical bars');
   await expect(page.locator('#rticAdvancedOscSettings > summary')).toContainText('Advanced MACD / Stochastic settings');
   await expect(page.locator('#rticProviderDetails > summary')).toContainText('Provider configuration status');
+});
+
+
+test('preview entry is remembered on reload and Jamal stays closed until requested', async ({ page }) => {
+  mockSportsProviders(page);
+  await enterNetwork(page);
+  await page.reload();
+  await expect(page.locator('#rolAccessGate')).toHaveCount(0);
+  const dock = page.locator('#rolJamalDock');
+  await expect(dock).toHaveJSProperty('open', false);
+  await expect(dock.locator('iframe')).not.toHaveAttribute('src', /.+/);
+  await page.route('https://agent.jotform.com/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>Mock Jamal conversation</body></html>' }));
+  await dock.locator('summary').click();
+  await dock.getByRole('button', { name: 'Open Jamal here' }).click();
+  await expect(dock.locator('iframe')).toHaveAttribute('src', /agent\.jotform\.com/);
+  await dock.getByRole('button', { name: 'Close conversation' }).click();
+  await expect(dock).toHaveJSProperty('open', false);
+  await expect(dock.locator('iframe')).not.toHaveAttribute('src', /.+/);
 });
