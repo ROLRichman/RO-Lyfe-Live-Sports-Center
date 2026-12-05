@@ -239,3 +239,40 @@ test('preview entry is remembered on reload and Jamal stays closed until request
   await expect(dock).toHaveJSProperty('open', false);
   await expect(dock.locator('iframe')).not.toHaveAttribute('src', /.+/);
 });
+
+
+test('mobile header keeps shared tools and launchers in a collapsed in-flow menu', async ({ page }) => {
+  mockSportsProviders(page);
+  await page.setViewportSize({ width: 360, height: 800 });
+  // Simulate saved zoom from a different workspace and late shared toolbar injection.
+  await page.route('**/shared/rolyfe-global-tools.js*', route => route.fulfill({
+    contentType: 'application/javascript',
+    body: `window.addEventListener('load',()=>{document.documentElement.style.zoom='1.5';const s=document.createElement('section');s.id='rol-global-tools';s.innerHTML='<div class="rol-global-compact"><span>1:40 PM</span><button id="rol-global-tools-toggle">Tools</button></div><div class="rol-global-accessibility"><select aria-label="Language"><option>English</option></select><button>Present / Cast</button></div><div id="rol-global-tools-content"><button id="rol-global-zoom-in">A+</button><button id="rol-global-zoom-reset">150%</button><span id="rol-global-status"></span></div>';document.querySelector('.topbar>.nav').append(s);});`
+  }));
+  await page.route('**/shared/radio-player.js*', route => route.fulfill({
+    contentType: 'application/javascript',
+    body: `const r=document.createElement('div');r.id='rolRadioRoot';r.innerHTML='<button id="rolRadioLauncher">Radio</button>';document.body.append(r);`
+  }));
+  await enterNetwork(page);
+  const dock=page.locator('#rolSportsMobileTools');
+  await expect(dock).toHaveJSProperty('open', false);
+  for(const id of ['rol-workspace-toggle','rol-ai-fab','rolCentralJamal','rolRadioRoot','rol-global-tools']) {
+    await expect(dock.locator('#'+id)).toHaveCount(1);
+    await expect(dock.locator('#'+id)).toBeHidden();
+  }
+  await expect(page.locator('.hero h1')).toBeVisible();
+  expect(await page.evaluate(()=>parseFloat(getComputedStyle(document.documentElement).zoom))).toBe(1);
+  const size=await page.evaluate(()=>({width:document.documentElement.clientWidth,body:document.body.scrollWidth}));
+  expect(size.body).toBeLessThanOrEqual(size.width+2);
+  await dock.locator('summary').click();
+  await expect(dock.locator('#rolRadioLauncher')).toBeVisible();
+  await dock.locator('#rol-workspace-toggle').click();
+  await expect(page.locator('#rol-workspace-panel')).toHaveClass(/open/);
+  await page.locator('#rolSportsHubClose').click();
+  await expect(page.locator('#rol-workspace-panel')).not.toHaveClass(/open/);
+  await dock.locator('#rol-global-zoom-in').click();
+  await expect(dock.locator('#rol-global-zoom-reset')).toHaveText('110%');
+  expect(await page.evaluate(()=>parseFloat(getComputedStyle(document.documentElement).zoom))).toBe(1);
+  await dock.locator('summary').click();
+  await expect(dock).toHaveJSProperty('open',false);
+});
