@@ -301,3 +301,27 @@ test('mobile header keeps shared tools collapsed while Atlas Jamal and Radio rem
   await dock.locator('summary').click();
   await expect(dock).toHaveJSProperty('open',false);
 });
+
+
+test('soccer match lineup stats and independent career data reach the agent on one tap', async ({page})=>{
+  mockSportsProviders(page);
+  const cors={'access-control-allow-origin':'*'};
+  await page.route('**/apis/site/v2/sports/soccer/eng.1/summary**',route=>route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify({rosters:[{team:{displayName:'Arsenal'},formation:'4-3-3',roster:[{starter:true,athlete:{id:'12345',displayName:'Fixture Goalkeeper'},position:{abbreviation:'GK'},stats:[{name:'saves',displayValue:'4'},{name:'goalsConceded',value:0}]}]}]})}));
+  await page.route('**/apis/common/v3/sports/soccer/eng.1/athletes/12345',route=>route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify({athlete:{id:'12345',displayName:'Fixture Goalkeeper',age:28,position:{displayName:'Goalkeeper'},team:{displayName:'Arsenal'}}})}));
+  await page.route('**/v2/sports/soccer/leagues/eng.1/athletes/12345/statistics',route=>route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify({season:{year:2026},splits:{categories:[{name:'goalKeeping',stats:[{name:'saves',displayValue:'20'},{name:'cleanSheets',value:0}]}]}})}));
+  await enterNetwork(page);
+  await expect(page.locator('#scores-list')).toContainText('Arsenal');
+  const details=page.locator('#scores-list .game-details').first();
+  await details.locator('summary').first().click();
+  const starters=details.locator('.player-stat-group').filter({hasText:'Starting players'});
+  await starters.locator('summary').first().click();
+  const card=starters.locator('.player-stat-card').first();
+  await expect(card.locator('.player-stat-chip strong')).toHaveText(['4','0']);
+  await card.locator('[data-sports-ask-player]').click();
+  const reply=page.locator('#sportsAgentReply');
+  await expect(reply).toContainText('Match statistics: saves 4');
+  await expect(reply).toContainText('Age: 28');
+  await expect(reply).toContainText('Additional league player statistics: saves: 20');
+  await expect(reply).toContainText('2026');
+  await expect(reply).not.toContainText('Select the agent button again');
+});
