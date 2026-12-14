@@ -251,7 +251,7 @@ test('preview entry is remembered on reload and Jamal stays closed until request
   await expect(dock).toHaveJSProperty('open', false);
   await expect(dock.locator('iframe')).not.toHaveAttribute('src', /.+/);
   await page.route('https://agent.jotform.com/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>Mock Jamal conversation</body></html>' }));
-  await dock.locator('summary').click();
+  await dock.locator(':scope > summary').click();
   await dock.getByRole('button', { name: 'Open Jamal here' }).click();
   await expect(dock.locator('iframe')).toHaveAttribute('src', /agent\.jotform\.com/);
   await dock.getByRole('button', { name: 'Close conversation' }).click();
